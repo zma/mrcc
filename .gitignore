@@ -4,3 +4,9 @@ mrcc-map
 /src/*.o
 /docs/tmp_*
 
+# CMake
+/build*/
+/cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json

@@ -29,11 +29,10 @@
 #include "stringutils.h"
 #include "trace.h"
 #include "cleanup.h"
+#include "exec.h"
 
-// net fs oporation command
-const char* put_file_fs_cmd = "/lhome/mr/hadoop-0.20.2/bin/hadoop dfs -put";
-const char* get_file_fs_cmd = "/lhome/mr/hadoop-0.20.2/bin/hadoop dfs -get";
-const char* del_file_fs_cmd = "/lhome/mr/hadoop-0.20.2/bin/hadoop dfs -rmr";
+// Hadoop client used to operate on the net fs
+const char* hadoop_cmd = "/lhome/mr/hadoop-0.20.2/bin/hadoop";
 
 // top dir of temp files in net fs
 const char* fs_top_dir = "mrcc";
@@ -100,20 +99,32 @@ char* name_fs_to_local(char* fsname)
 }
 
 /*
+ * run `hadoop dfs <op> <arg1> [<arg2>]` without a shell, so that file names
+ * reach hadoop verbatim. return the exit status of the command.
+ */
+static int hadoop_dfs(const char* op, const char* arg1, const char* arg2)
+{
+    char* argv[6];
+    int argc = 0;
+
+    argv[argc++] = (char *) hadoop_cmd;
+    argv[argc++] = "dfs";
+    argv[argc++] = (char *) op;
+    argv[argc++] = (char *) arg1;
+    if (arg2 != NULL)
+        argv[argc++] = (char *) arg2;
+    argv[argc] = NULL;
+
+    return run_command(argv);
+}
+
+/*
  * put file to net fs
  */
 
 int put_file_fs(char* localsrc, char* dst)
 {
-    int ret;
-    char* args = NULL;
-    if (asprintf(&args, "%s %s %s", 
-                put_file_fs_cmd, localsrc, dst) == -1) {
-        return EXIT_OUT_OF_MEMORY;
-    }
-    ret = system(args);
-    free(args);
-    return ret;
+    return hadoop_dfs("-put", localsrc, dst);
 }
 
 /*
@@ -121,15 +132,7 @@ int put_file_fs(char* localsrc, char* dst)
  */
 int get_file_fs(char* src, char* localdst)
 {
-    int ret;
-    char* args = NULL;
-    if (asprintf(&args, "%s %s %s", 
-                get_file_fs_cmd, src, localdst) == -1) {
-        return EXIT_OUT_OF_MEMORY;
-    }
-    ret = system(args);
-    free(args);
-    return ret;
+    return hadoop_dfs("-get", src, localdst);
 }
 
 /*
@@ -137,14 +140,7 @@ int get_file_fs(char* src, char* localdst)
  */
 int del_file_fs(char* fname)
 {
-    int ret;
-    char* args = NULL;
-    if (asprintf(&args, "%s %s", del_file_fs_cmd, fname) == -1) {
-        return EXIT_OUT_OF_MEMORY;
-    }
-    ret = system(args);
-    free(args);
-    return ret;
+    return hadoop_dfs("-rmr", fname, NULL);
 }
 
 /*

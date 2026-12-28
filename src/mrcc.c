@@ -21,7 +21,7 @@ const char* mrcc_version = "0.1.0";
 
 const char* rs_program_name = "mrcc";
 
-static void show_version()
+static void show_version(void)
 {
     printf(
 "mrcc %s built at %s, %s\n"
@@ -36,7 +36,7 @@ static void show_version()
 }
    
 
-static void show_usage()
+static void show_usage(void)
 {
     printf(
 "Usage:\n"
@@ -64,7 +64,7 @@ static void show_usage()
         );
 }
 
-static void show_help()
+static void show_help(void)
 {
     show_version();
     show_usage();

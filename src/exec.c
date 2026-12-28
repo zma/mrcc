@@ -350,6 +350,34 @@ int collect_child(const char *what, pid_t pid, int *wait_status, int in_fd)
 }
 
 /**
+ * Run @p argv to completion and return its exit status.
+ *
+ * The command is executed directly, never through a shell, so arguments
+ * reach it verbatim. Never assemble a command string from file names and
+ * hand it to system(): a shell would interpret any metacharacter in them.
+ *
+ * @returns the command's exit code, 128 plus the signal number if it was
+ * killed by a signal, or an EXIT_* code if it could not be run at all.
+ **/
+int run_command(char **argv)
+{
+    pid_t pid;
+    int status = 0;
+    int ret;
+
+    if ((ret = spawn_child(argv, &pid, NULL, NULL, NULL)) != 0)
+        return ret;
+    if ((ret = collect_child(argv[0], pid, &status, timeout_null_fd)) != 0)
+        return ret;
+
+    if (WIFSIGNALED(status))
+        return 128 + WTERMSIG(status);
+    if (WIFEXITED(status))
+        return WEXITSTATUS(status);
+    return EXIT_MRCC_FAILED;
+}
+
+/**
  * Analyze and report to the user on a command's exit code.
  *
  * @param command short human-readable description of the command (perhaps
@@ -358,11 +386,11 @@ int collect_child(const char *what, pid_t pid, int *wait_status, int in_fd)
  * @returns 0 if the command succeeded; 128+SIGNAL if it stopped on a
  * signal; otherwise the command's exit code.
  **/
-int critique_status(int status,
-                        const char *command,
-                        const char *input_fname,
-                        struct hostdef *host,
-                        int verbose)
+int critique_status(int UNUSED(status),
+                        const char *UNUSED(command),
+                        const char *UNUSED(input_fname),
+                        struct hostdef *UNUSED(host),
+                        int UNUSED(verbose))
 {
     // deleted
     return 0;

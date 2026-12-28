@@ -243,7 +243,6 @@ static int build_somewhere(char *argv[], int sg_level, int *status)
     pid_t cpp_pid = 0;
     int cpu_lock_fd = -1, local_cpu_lock_fd = -1;
     int ret;
-    int remote_ret = 0;
     struct hostdef *host = NULL;
     char *_discrepancy_filename = NULL;
     char **new_argv;
@@ -297,7 +296,7 @@ static int build_somewhere(char *argv[], int sg_level, int *status)
     if (1) {
         files = NULL;
 
-        if ((ret = cpp_maybe(argv, input_fname, &cpp_fname, &cpp_pid) != 0))
+        if ((ret = cpp_maybe(argv, input_fname, &cpp_fname, &cpp_pid)) != 0)
             goto fallback;
 
         if ((ret = strip_local_args(argv, &server_side_argv)))
@@ -361,7 +360,6 @@ static int build_somewhere(char *argv[], int sg_level, int *status)
         */
         rs_log_warning("remote compilation of '%s' failed, retrying locally",
                      input_fname);
-        remote_ret = ret;
         goto fallback;
     }
 
@@ -400,18 +398,14 @@ static int build_somewhere(char *argv[], int sg_level, int *status)
     /* Either compile locally, after remote failure, or simply do other cc tasks
        as assembling, linking, etc. */
     ret = compile_local(argv, input_fname);
-//    if (remote_ret != 0 && remote_ret != ret) {
-        /* Oops! it seems what we did remotely is not the same as what we did
-          locally. We normally send email in such situations (if emailing is
-          enabled), but we attempt an a time analysis of source files in order
-          to avoid doing so in case source files we changed during the build.
-        */
+        /* Not implemented: when the remote compilation failed but the local
+           one succeeds, it is our fault rather than the program's, and the
+           discrepancy should be investigated. */
     /*
         (void) please_send_email_after_investigation(
             input_fname,
             deps_fname,
             discrepancy_filename);
-    }
     */
   unlock_and_clean_up:
     if (cpu_lock_fd != -1) {

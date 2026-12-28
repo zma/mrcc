@@ -13,14 +13,14 @@
 #include "netfsutils.h"
 #include "cleanup.h"
 #include "utils.h"
-#include "args.h"
+#include "exec.h"
 
 
 const char* mrcc_map_version = "0.1.0";
 
 const char* rs_program_name = "mrcc-map";
 
-static void map_show_version()
+static void map_show_version(void)
 {
     printf(
 "mrcc-map %s built at %s, %s\n"
@@ -34,7 +34,7 @@ static void map_show_version()
         mrcc_map_version, __TIME__, __DATE__);
 }
 
-static void map_show_usage()
+static void map_show_usage(void)
 {
     printf(
 "Usage:\n"
@@ -46,7 +46,7 @@ static void map_show_usage()
         );
 }
 
-static void map_show_help()
+static void map_show_help(void)
 {
     map_show_version();
     map_show_usage();
@@ -73,7 +73,6 @@ int main(int argc, char* argv[])
     const char* compiler_name;
     char* cpp_fname;
     char** map_argv;
-    char* map_argv_str;
     char* fs_cpp_fname;
     char* out_fname;
     char* fs_out_fname;
@@ -90,15 +89,18 @@ int main(int argc, char* argv[])
 
     if (argc <= 1 || !strcmp(argv[1], "--help")) {
         map_show_help();
-        ret = 0;
-        goto out;
+        return 0;
     }
     else if (!strcmp(argv[1], "--version")) {
         map_show_version();
-        ret = 0;
-        goto out;
+        return 0;
     }
 
+    /* mrcc-map CPP_FILE OUTPUT_FILE COMPILER [COMPILER_OPTIONS] */
+    if (argc < 4) {
+        rs_log_error("usage: mrcc-map CPP_FILE OUTPUT_FILE COMPILER [COMPILER_OPTIONS]");
+        return EXIT_BAD_ARGUMENTS;
+    }
 
     atexit(cleanup_tempfiles);
 
@@ -127,27 +129,20 @@ int main(int argc, char* argv[])
         ret =  EXIT_GET_CPP_FS_FAILED;
         goto out;
     } 
-    else {
-        ret = add_cleanup_fs(fs_cpp_fname);
-    }
- 
+    ret = add_cleanup_fs(fs_cpp_fname);
     free(fs_cpp_fname);
-    fs_cpp_fname = NULL;
-
+ 
     // add clean up files - cpp_fname
-    if ((ret = add_cleanup(cpp_fname)) != 0) {
+    if (ret == 0 && (ret = add_cleanup(cpp_fname)) != 0) {
         goto out;
     }
     rs_trace("add clean up file: \"%s\"", cpp_fname);
 
-    // compile it now
-    if ((map_argv_str = argv_tostr(map_argv)) == NULL) {
-        return EXIT_OUT_OF_MEMORY;
-    }
-    rs_trace("compile on map: \"%s\"", map_argv_str);
-    ret = system(map_argv_str);
+    // compile it now. The compiler is run directly rather than through
+    // system(), so that no shell interprets the arguments a second time.
+    trace_argv("compile on map", map_argv);
+    ret = run_command(map_argv);
     rs_trace("compile on map return %d ", ret);
-    free(map_argv_str);
     if (ret != 0) {
         goto out;
     }
@@ -160,11 +155,11 @@ int main(int argc, char* argv[])
     if (put_file_fs(out_fname, fs_out_fname) != 0) {
         ret =  EXIT_GET_CPP_FS_FAILED;
         rs_log_error("put output file to  net fs: \"%s\" failed", out_fname);
+        free(fs_out_fname);
         goto out;
     }
     free(fs_out_fname);
-    fs_cpp_fname = NULL;
-   
+    
     // add clean up files - output_fname
     rs_trace("add clean up file out_fname: \"%s\"", out_fname);
     if ((ret = add_cleanup(out_fname)) != 0) {
@@ -178,4 +173,3 @@ out:
     // fclose(stdout);
     // exit(0);
 }
-

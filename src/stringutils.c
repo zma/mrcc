@@ -50,6 +50,11 @@ int str_endswith(const char *tail, const char *tiger)
 
 
 
+/*
+ * From here down to vsnprintf() is a portable snprintf replacement for
+ * systems without a C99 one. See stringutils.h.
+ */
+#if !defined(HAVE_VSNPRINTF) || !defined(HAVE_C99_VSNPRINTF)
 static void dopr_outch(char *buffer, size_t *currlen, size_t maxlen, char c)
 {
     if (*currlen < maxlen) {
@@ -678,7 +683,9 @@ int vsnprintf (char *str, size_t count, const char *fmt, va_list args)
 {
     return dopr(str, count, fmt, args);
 }
+#endif /* !HAVE_VSNPRINTF || !HAVE_C99_VSNPRINTF */
 
+#ifndef HAVE_ASPRINTF
 int vasprintf(char **ptr, const char *format, va_list ap)
 {
     int ret;
@@ -687,7 +694,7 @@ int vasprintf(char **ptr, const char *format, va_list ap)
     VA_COPY(ap2, ap);
     ret = vsnprintf(NULL, 0, format, ap2);
     VA_COPY_END(ap2);
-    if (ret <= 0) return ret;
+    if (ret < 0) return ret;
 
     (*ptr) = (char *)malloc(ret+1);
     if (!*ptr) return -1;
@@ -711,6 +718,9 @@ int asprintf(char **ptr, const char *format, ...)
 
     return ret;
 }
+#endif /* HAVE_ASPRINTF */
+
+#ifndef HAVE_STRLCPY
 
 
 
@@ -720,11 +730,12 @@ size_t strlcpy(char *d, const char *s, size_t bufsize)
 {
     size_t len = strlen(s);
     size_t ret = len;
-    if (bufsize <= 0) return 0;
+    if (bufsize == 0) return 0;
     if (len >= bufsize) len = bufsize-1;
     memcpy(d, s, len);
     d[len] = 0;
     return ret;
 }
+#endif /* HAVE_STRLCPY */
 
 

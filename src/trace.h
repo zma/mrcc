@@ -79,8 +79,8 @@ enum {
 };
 
 
-void trace_version();
-void note_called_time();
+void trace_version(void);
+void note_called_time(void);
 
 void note_info_time(char* info);
 
@@ -180,14 +180,23 @@ void rs_log0(int level, char const *fn, char const *fmt, ...)
 
 
 
-void rs_log_trace_nofn(char const *s, ...);
-void rs_log_info_nofn(char const *, ...);
-void rs_log_notice_nofn(char const *, ...);
-void rs_log_warning_nofn(char const *s, ...);
-void rs_log_error_nofn(char const *s, ...);
-void rs_log_critical_nofn(char const *, ...);
+/* Lets the compiler check the arguments of every log call against its
+ * format string. */
+#if defined(__GNUC__)
+#  define RS_PRINTF_FORMAT(fmt_index, arg_index) \
+    __attribute__ ((format(printf, fmt_index, arg_index)))
+#else
+#  define RS_PRINTF_FORMAT(fmt_index, arg_index)
+#endif
 
-void rs_log0_nofn(int level, char const *fmt, ...);
+void rs_log_trace_nofn(char const *s, ...) RS_PRINTF_FORMAT(1, 2);
+void rs_log_info_nofn(char const *, ...) RS_PRINTF_FORMAT(1, 2);
+void rs_log_notice_nofn(char const *, ...) RS_PRINTF_FORMAT(1, 2);
+void rs_log_warning_nofn(char const *s, ...) RS_PRINTF_FORMAT(1, 2);
+void rs_log_error_nofn(char const *s, ...) RS_PRINTF_FORMAT(1, 2);
+void rs_log_critical_nofn(char const *, ...) RS_PRINTF_FORMAT(1, 2);
+
+void rs_log0_nofn(int level, char const *fmt, ...) RS_PRINTF_FORMAT(2, 3);
 
 
 

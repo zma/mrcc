@@ -12,6 +12,7 @@ extern const int timeout_null_fd;
 int redirect_fd(int fd, const char *fname, int mode);
 int redirect_fds(const char *stdin_file, const char *stdout_file, const char *stderr_file);
 int spawn_child(char **argv, pid_t *pidptr, const char *stdin_file, const char *stdout_file, const char *stderr_file);
+int run_command(char **argv);
 
 void note_execution(struct hostdef *host, char **argv);
 

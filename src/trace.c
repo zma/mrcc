@@ -20,21 +20,21 @@ int rs_trace_level = RS_LOG_NOTICE;
 // program name, should be defined in the main program
 extern const char* rs_program_name;
 
-void trace_version()
+void trace_version(void)
 {
     rs_trace("%s ; built %s %s",
         rs_program_name, __DATE__, __TIME__);
     return ;
 }
 
-void note_called_time()
+void note_called_time(void)
 {
     note_info_time("called");
 }
 
 void note_info_time(char* info)
 {
-    const int STR_BUFFER_SIZE = 30;
+    enum { STR_BUFFER_SIZE = 30 };
     char buffer[STR_BUFFER_SIZE];
     struct timeval tv;
 
@@ -45,7 +45,8 @@ void note_info_time(char* info)
 
     strftime(buffer, STR_BUFFER_SIZE, "%m-%d-%Y %T.", localtime(&curtime));
     
-    rs_log_info("info: %s. time: %s%06ld", info, buffer, tv.tv_usec);
+    /* tv_usec is an int on some systems and a long on others */
+    rs_log_info("info: %s. time: %s%06ld", info, buffer, (long) tv.tv_usec);
 }
 
 static void rs_log_va(int level, char const *fn, char const *fmt, va_list va);
@@ -411,5 +412,6 @@ void mrcc_job_summary(void) {
 }
 
 void mrcc_job_summary_append(const char *s) {
-    strncat(job_summary, s, 4096-strlen(job_summary));
+    size_t used = strlen(job_summary);
+    strncat(job_summary, s, sizeof(job_summary) - used - 1);
 }

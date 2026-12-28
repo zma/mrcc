@@ -156,7 +156,11 @@ static int copy_extra_args(char **dest_argv, char *dash_Wp_option,
             i++;
         }
     }
-    assert(i == extra_args);
+    if (i != extra_args) {
+        rs_log_error("'-Wp' option expanded to %d arguments, expected %d",
+                     i, extra_args);
+        return EXIT_MRCC_FAILED;
+    }
     return 0;
 }
 
@@ -288,6 +292,10 @@ int scan_args(char *argv[], char **input_file, char **output_file, char ***ret_n
             } else if (!strcmp(a, "-o")) {
                 /* Whatever follows must be the output */
                 a = argv[++i];
+                if (!a) {
+                    rs_log_warning("'-o' is missing its filename argument");
+                    return EXIT_BAD_ARGUMENTS;
+                }
                 goto GOT_OUTPUT;
             } else if (str_startswith("-o", a)) {
                 a += 2;         /* skip "-o" */
@@ -614,6 +622,76 @@ char *argv_tostr(char **a)
             *ss++ = '"';
     }
     *ss = '\0';
+
+    return s;
+}
+
+
+/**
+ * Length of the string produced by shell_quote_into(), not counting the NUL.
+ **/
+static size_t shell_quoted_len(const char *s)
+{
+    size_t len = 2;             /* the enclosing single quotes */
+
+    for (; *s; s++)
+        len += (*s == '\'') ? 4 : 1;
+    return len;
+}
+
+
+/**
+ * Copy @p s to @p dest enclosed in single quotes, so that a POSIX shell
+ * reads it back as exactly one word. The only character that needs care is
+ * a single quote, written as '\'' (close quote, escaped quote, reopen quote).
+ * @p dest must have room for shell_quoted_len(s) + 1 bytes.
+ **/
+static void shell_quote_into(char *dest, const char *s)
+{
+    *dest++ = '\'';
+    for (; *s; s++) {
+        if (*s == '\'') {
+            *dest++ = '\'';
+            *dest++ = '\\';
+            *dest++ = '\'';
+        }
+        *dest++ = *s;
+    }
+    *dest++ = '\'';
+    *dest = '\0';
+}
+
+
+/**
+ * Convert an argv array into one shell command line that a POSIX shell
+ * splits back into exactly the same arguments. Unlike argv_tostr(), this is
+ * safe to hand to a shell: every argument, file names included, is quoted
+ * so that none of its characters can be interpreted.
+ *
+ * @return newly-allocated command line, or NULL if out of memory.
+ **/
+char *argv_to_shell_str(char **a)
+{
+    size_t len = 1;             /* for the terminating NUL */
+    char *s, *p;
+    int i;
+
+    for (i = 0; a[i]; i++)
+        len += shell_quoted_len(a[i]) + 1;
+
+    p = s = malloc(len);
+    if (!s) {
+        rs_log_crit("failed to allocate %d bytes", (int) len);
+        return NULL;
+    }
+
+    for (i = 0; a[i]; i++) {
+        if (i)
+            *p++ = ' ';
+        shell_quote_into(p, a[i]);
+        p += strlen(p);
+    }
+    *p = '\0';
 
     return s;
 }

@@ -179,6 +179,7 @@ int open_read(const char *fname, int *ifd, off_t *fsize)
 
 int copy_file_to_fd(const char *in_fname, int out_fd)
 {
+    char buf[65536];
     off_t len;
     int ifd;
     int ret;
@@ -186,18 +187,31 @@ int copy_file_to_fd(const char *in_fname, int out_fd)
     if ((ret = open_read(in_fname, &ifd, &len)))
         return ret;
 
-#ifdef HAVE_SENDFILE
-    ret = pump_sendfile(out_fd, ifd, (size_t) len);
-#else
-    // deleted here
-    // ret = pump_readwrite(out_fd, ifd, (size_t) len);
-#endif
+    if (ifd == -1)
+        return 0;   /* the file does not exist: nothing to copy */
 
-    if (ret) {
-        close(ifd);
-        return ret;
+    while (len > 0) {
+        size_t chunk = (len < (off_t) sizeof buf) ? (size_t) len : sizeof buf;
+        ssize_t nread = read(ifd, buf, chunk);
+
+        if (nread == -1) {
+            if (errno == EINTR)
+                continue;
+            rs_log_error("failed to read %s: %s", in_fname, strerror(errno));
+            close(ifd);
+            return EXIT_IO_ERROR;
+        }
+        if (nread == 0)
+            break;  /* the file shrank underneath us */
+
+        if ((ret = writex(out_fd, buf, nread))) {
+            close(ifd);
+            return ret;
+        }
+        len -= nread;
     }
-    return 0;
+
+    return mrcc_close(ifd);
 }
 
 
