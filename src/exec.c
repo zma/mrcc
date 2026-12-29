@@ -350,23 +350,74 @@ int collect_child(const char *what, pid_t pid, int *wait_status, int in_fd)
 }
 
 /**
+ * Run @p argv to completion and return its exit status.
+ *
+ * The command is executed directly, never through a shell, so arguments
+ * reach it verbatim. Never assemble a command string from file names and
+ * hand it to system(): a shell would interpret any metacharacter in them.
+ *
+ * @returns the command's exit code, 128 plus the signal number if it was
+ * killed by a signal, or an EXIT_* code if it could not be run at all.
+ **/
+int run_command(char **argv)
+{
+    pid_t pid;
+    int status = 0;
+    int ret;
+
+    if ((ret = spawn_child(argv, &pid, NULL, NULL, NULL)) != 0)
+        return ret;
+    if ((ret = collect_child(argv[0], pid, &status, timeout_null_fd)) != 0)
+        return ret;
+
+    if (WIFSIGNALED(status))
+        return 128 + WTERMSIG(status);
+    if (WIFEXITED(status))
+        return WEXITSTATUS(status);
+    return EXIT_MRCC_FAILED;
+}
+
+/**
  * Analyze and report to the user on a command's exit code.
  *
- * @param command short human-readable description of the command (perhaps
- * argv[0])
+ * This is what turns the compiler's exit status into mrcc's own exit
+ * status, so that a build system driving mrcc can see failed compiles.
  *
- * @returns 0 if the command succeeded; 128+SIGNAL if it stopped on a
- * signal; otherwise the command's exit code.
+ * @param status raw wait(2) status of the child, as filled in by
+ * collect_child()
+ * @param command short human-readable description of the command
+ * ("compile", "cpp")
+ * @param input_fname the file that was being processed
+ * @param host where the command ran; NULL for localhost
+ * @param verbose if true, log a message also when the command succeeded
+ *
+ * @returns 0 if the command succeeded; EXIT_COMPILER_CRASHED if it was
+ * killed by a signal; otherwise the command's own exit code.
  **/
 int critique_status(int status,
                         const char *command,
                         const char *input_fname,
-                        struct hostdef *host,
+                        struct hostdef *UNUSED(host),
                         int verbose)
 {
-    // deleted
+    if (WIFSIGNALED(status)) {
+        /* Nothing else will have said why this failed. */
+        rs_log_error("%s %s terminated by signal %d",
+                     command, input_fname, WTERMSIG(status));
+        return EXIT_COMPILER_CRASHED;
+    } else if (WEXITSTATUS(status) != 0) {
+        /* The compiler has already printed its own diagnostics, so a
+         * plain syntax error needs no second message; only note it at
+         * trace level. */
+        if (verbose)
+            rs_log_info("%s %s failed with exit status %d",
+                        command, input_fname, WEXITSTATUS(status));
+        return WEXITSTATUS(status);
+    }
+
+    if (verbose)
+        rs_log_info("%s %s succeeded", command, input_fname);
     return 0;
-    
 }
 
 

@@ -1,4 +1,10 @@
 # CC=gcc
+#
+# Modern C libraries provide C99 vsnprintf, asprintf and strlcpy. Tell
+# stringutils.c to use them instead of its bundled replacements, which do not
+# build against the fortified libc headers on macOS. _GNU_SOURCE exposes
+# asprintf in glibc.
+CPPFLAGS=-D_GNU_SOURCE -DHAVE_C99_VSNPRINTF -DHAVE_ASPRINTF -DHAVE_STRLCPY
 CFLAGS=-Wall -g
 
 all: mrcc mrcc-map

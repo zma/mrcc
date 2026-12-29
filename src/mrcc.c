@@ -21,7 +21,7 @@ const char* mrcc_version = "0.1.0";
 
 const char* rs_program_name = "mrcc";
 
-static void show_version()
+static void show_version(void)
 {
     printf(
 "mrcc %s built at %s, %s\n"
@@ -36,7 +36,7 @@ static void show_version()
 }
    
 
-static void show_usage()
+static void show_usage(void)
 {
     printf(
 "Usage:\n"
@@ -64,7 +64,7 @@ static void show_usage()
         );
 }
 
-static void show_help()
+static void show_help(void)
 {
     show_version();
     show_usage();
@@ -72,7 +72,9 @@ static void show_help()
 
 int main(int argc, char* argv[])
 {
-    int status, sg_level;
+    /* Start at 0 (success): with an already preprocessed input no cpp child
+     * runs and the status is never written. */
+    int status = 0, sg_level;
     char** compiler_args = NULL; /* dynamically allocated */
     const char* compiler_name;
   

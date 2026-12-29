@@ -41,9 +41,14 @@ char* get_basename_no_ext(char* sfile)
     char* dot = NULL;
 
     const char* basename = find_basename(sfile);
+    if (basename == NULL)
+        return NULL;
     basename_no_ext = strdup(basename);
+    if (basename_no_ext == NULL)
+        return NULL;
     dot = find_extension(basename_no_ext);
-    *dot = '\0';
+    if (dot)
+        *dot = '\0';
     
     return basename_no_ext;
 }

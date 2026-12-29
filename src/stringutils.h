@@ -76,12 +76,23 @@ int str_endswith(const char *tail, const char *tiger);
 /* Define to 1 if you have the `vsnprintf' function. */
 #define HAVE_VSNPRINTF 1
 
+/*
+ * The replacements in stringutils.c are only built on systems that lack the
+ * libc functions. The build system defines HAVE_C99_VSNPRINTF, HAVE_ASPRINTF
+ * and HAVE_STRLCPY when the C library provides them, which every modern one
+ * does. Overriding the libc functions is avoided on purpose: the fortified
+ * libc headers on macOS turn them into macros, which breaks the build.
+ */
+
 /* yes this really must be a ||. Don't muck with this (tridge) */
 #if !defined(HAVE_VSNPRINTF) || !defined(HAVE_C99_VSNPRINTF)
 int vsnprintf (char *str, size_t count, const char *fmt, va_list args);
+#endif //HAVE_VSPRINTF
+
+#ifndef HAVE_ASPRINTF
 int vasprintf(char **ptr, const char *format, va_list ap);
 int asprintf(char **ptr, const char *format, ...);
-#endif //HAVE_VSPRINTF
+#endif //HAVE_ASPRINTF
 
 
 #ifndef HAVE_STRLCPY

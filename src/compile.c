@@ -243,7 +243,6 @@ static int build_somewhere(char *argv[], int sg_level, int *status)
     pid_t cpp_pid = 0;
     int cpu_lock_fd = -1, local_cpu_lock_fd = -1;
     int ret;
-    int remote_ret = 0;
     struct hostdef *host = NULL;
     char *_discrepancy_filename = NULL;
     char **new_argv;
@@ -297,7 +296,7 @@ static int build_somewhere(char *argv[], int sg_level, int *status)
     if (1) {
         files = NULL;
 
-        if ((ret = cpp_maybe(argv, input_fname, &cpp_fname, &cpp_pid) != 0))
+        if ((ret = cpp_maybe(argv, input_fname, &cpp_fname, &cpp_pid)) != 0)
             goto fallback;
 
         if ((ret = strip_local_args(argv, &server_side_argv)))
@@ -328,7 +327,11 @@ static int build_somewhere(char *argv[], int sg_level, int *status)
     mrcc_unlock(cpu_lock_fd);
     cpu_lock_fd = -1;
     */
-    ret = critique_status(*status, "compile", input_fname, host, 1);
+    /* *status is the status of the local cpp. When it is nonzero, cpp failed
+     * and compile_remote() stopped before starting the job; otherwise the
+     * whole compile succeeded. */
+    ret = critique_status(*status, *status ? "cpp" : "compile",
+                          input_fname, host, 1);
     if (ret == 0) {
         /* Try to copy the server-side errors on stderr.
          * If that fails, even though the compilation succeeded,
@@ -346,24 +349,9 @@ static int build_somewhere(char *argv[], int sg_level, int *status)
         /* SUCCESS! */
         goto clean_up;
     }
-    if (ret < 128) {
-        /* Remote compile just failed, e.g. with syntax error.
-           It may be that the remote compilation failed because
-           the file has an error, or because we did something
-           wrong (e.g. we did not send all the necessary files.)
-           Retry locally. If the local compilation also fails,
-           then we know it's the program that has the error,
-           and it doesn't really matter that we recompile, because
-           this is rare.
-           If the local compilation succeeds, then we know it's our
-           fault, and we should do something about it later.
-           (Currently, we send email to an appropriate email address).
-        */
-        rs_log_warning("remote compilation of '%s' failed, retrying locally",
-                     input_fname);
-        remote_ret = ret;
-        goto fallback;
-    }
+    /* cpp failed. Its diagnostics are already on stderr and a local retry
+     * would only repeat them, so the status is reported as it is. */
+    goto clean_up;
 
   fallback:
 
@@ -400,18 +388,14 @@ static int build_somewhere(char *argv[], int sg_level, int *status)
     /* Either compile locally, after remote failure, or simply do other cc tasks
        as assembling, linking, etc. */
     ret = compile_local(argv, input_fname);
-//    if (remote_ret != 0 && remote_ret != ret) {
-        /* Oops! it seems what we did remotely is not the same as what we did
-          locally. We normally send email in such situations (if emailing is
-          enabled), but we attempt an a time analysis of source files in order
-          to avoid doing so in case source files we changed during the build.
-        */
+        /* Not implemented: when the remote compilation failed but the local
+           one succeeds, it is our fault rather than the program's, and the
+           discrepancy should be investigated. */
     /*
         (void) please_send_email_after_investigation(
             input_fname,
             deps_fname,
             discrepancy_filename);
-    }
     */
   unlock_and_clean_up:
     if (cpu_lock_fd != -1) {

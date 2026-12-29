@@ -34,10 +34,11 @@ enum mrcc_exitcode {
     EXIT_TIMEOUT                  = 118,
     EXIT_PUT_CPP_FS_FAILED        = 119, /* put cpp file to net fs failed */
     EXIT_PUT_CONFIG_FS_FAILED     = 120, /* put config file to net fs failed */
-    EXIT_GET_CPP_FS_FAILED        = 121,
+    EXIT_GET_CPP_FS_FAILED        = 121, /* get cpp file from net fs failed */
     EXIT_GET_CONFIG_FS_FAILED     = 122,
     EXIT_CALL_MAPPER_FAILED       = 123,
-    EXIT_MAPPER_FAILED            = 124
+    EXIT_MAPPER_FAILED            = 124,
+    EXIT_PUT_OUT_FS_FAILED        = 125  /* put output file to net fs failed */
 };
 
 enum cpp_where {

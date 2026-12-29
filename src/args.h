@@ -22,6 +22,8 @@ int strip_local_args(char **from, char ***out_argv);
 
 char *argv_tostr(char **a);
 
+char *argv_to_shell_str(char **a);
+
 int set_action_opt(char **a, const char *new_c);
 
 #endif //_HEADER_ARGS_H

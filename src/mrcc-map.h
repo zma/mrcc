@@ -3,9 +3,9 @@
 
 extern const char* rs_program_name;
 
-static void map_show_version();
-static void map_show_usage();
-static void map_show_help();
+static void map_show_version(void);
+static void map_show_usage(void);
+static void map_show_help(void);
 int main(int argc, char* argv[]);
 
 

@@ -5,6 +5,9 @@
 # define _HEADER_NETFSUTILS_H
 
 
+// Hadoop client used to operate on the net fs
+extern const char* hadoop_cmd;
+
 // top dir of temp files in net fs
 extern const char* fs_top_dir;
 // output file suffix

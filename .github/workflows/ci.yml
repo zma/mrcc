@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Configure and build (CMake)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+
+      - name: Test (CTest)
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Build with the legacy Makefile
+        run: make
+
+      - name: Bundled snprintf fallback compiles
+        run: cc -Wall -Wextra -Isrc -c src/stringutils.c -o /dev/null
+
+      - name: Smoke test
+        run: |
+          ./build/mrcc --version
+          ./build/mrcc-map --version
+          ./mrcc --version
+          ./mrcc-map --version

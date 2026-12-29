@@ -40,26 +40,17 @@
 
 static int wait_for_cpp(pid_t cpp_pid,
                             int *status,
-                            const char *input_fname)
+                        const char *UNUSED(input_fname))
 {
-    int ret;
+    /* cpp did not run here: the input was already preprocessed. */
+    if (!cpp_pid)
+        return 0;
 
-    if (cpp_pid) {
-        // note_state(MRCC_PHASE_CPP, NULL, NULL);
-        /* Wait for cpp to finish (if not already done), check the
-         * result, then send the .i file */
-
-        if ((ret = collect_child("cpp", cpp_pid, status, timeout_null_fd)))
-            return ret;
-
-        /* Although cpp failed, there is no need to try running the command
-         * locally, because we'd presumably get the same result.  Therefore
-         * critique the command and log a message and return an indication
-         * that compilation is complete. */
-        if (critique_status(*status, "cpp", input_fname, hostdef_local, 0))
-            return 0;
-    }
-    return 0;
+    /* Wait for cpp to finish (if not already done) and record its status.
+     * If cpp failed there is no need to try running the command locally,
+     * because we'd presumably get the same result: the caller stops here and
+     * reports *status as the result of the compilation. */
+    return collect_child("cpp", cpp_pid, status, timeout_null_fd);
 }
 
 /*
@@ -68,7 +59,7 @@ static int wait_for_cpp(pid_t cpp_pid,
  */
 int put_cpp_fs(char* cpp_fname)
 {
-    int ret;
+    int ret = 0;
     char *out = NULL;
     if ((out = name_local_to_fs(cpp_fname)) == NULL) {
         return EXIT_OUT_OF_MEMORY;
@@ -85,10 +76,10 @@ int put_cpp_fs(char* cpp_fname)
  * return 0 if success
  */
 // this function is no use by now, always return 0
-int put_config_fs(char** argv,
-        char* input_fname,
-        char* cpp_fname,
-        char* output_fname)
+int put_config_fs(char** UNUSED(argv),
+        char* UNUSED(input_fname),
+        char* UNUSED(cpp_fname),
+        char* UNUSED(output_fname))
 {
     int ret = 0;
 
@@ -162,13 +153,13 @@ int clean_up_dir_fs(char* local_fname)
  * Returns 0 on success, otherwise error.
  */
 
-static int put_cpp_config_fs(char** argv,
+static int put_cpp_config_fs(char** UNUSED(argv),
                        char* input_fname,
                        char* cpp_fname,
-                       char* output_fname,
+                       char* UNUSED(output_fname),
                        pid_t cpp_pid,
                        int local_cpu_lock_fd,
-                       struct hostdef *host /* no use by now */,
+                       struct hostdef * UNUSED(host) /* no use by now */,
                        int* status)
 {
     int ret = 0;
@@ -223,10 +214,9 @@ out:
 }
 
 /*
- * call the mapper with a string argv
- * argv[0] is the cpp_fname
- * argv[1] ... is the running argv
- * source and object is replaced for the remote compilation
+ * call the mapper with a copy of the compiler command line, in which the
+ * input file is replaced by the preprocessed file and the output file by
+ * the mapper's output file
  * MapReduce will control the running of the job
  */
 static int call_mapper(char** argv, char* input_fname, char* cpp_fname, char* output_fname) 
@@ -234,7 +224,6 @@ static int call_mapper(char** argv, char* input_fname, char* cpp_fname, char* ou
     int ret = EXIT_CALL_MAPPER_FAILED;
     char** new_argv = NULL;
     char* new_output_fname = NULL;
-    char* str_argv = NULL;
     int i = 0;
     int argc = 0;
 
@@ -242,6 +231,7 @@ static int call_mapper(char** argv, char* input_fname, char* cpp_fname, char* ou
         return EXIT_OUT_OF_MEMORY;
     }
     if ((new_output_fname = name_local_cpp_to_local_outfile(cpp_fname)) == NULL) {
+        free_argv(new_argv);
         return EXIT_OUT_OF_MEMORY;
     }
 
@@ -255,16 +245,16 @@ static int call_mapper(char** argv, char* input_fname, char* cpp_fname, char* ou
             free(new_argv[i]);
             new_argv[i] = strdup(new_output_fname);
         }
+        if (new_argv[i] == NULL) {
+            free_argv(new_argv);
+            free(new_output_fname);
+            return EXIT_OUT_OF_MEMORY;
+        }
     }
 
-    if ((str_argv = argv_tostr(new_argv)) == NULL) {
-        return EXIT_OUT_OF_MEMORY;
-    }
+    ret = mr_exec(new_argv, cpp_fname, new_output_fname);
+
     free_argv(new_argv);
-
-    ret = mr_exec(str_argv, cpp_fname, new_output_fname);
-
-    free(str_argv);
     free(new_output_fname);
     
     return ret;
@@ -273,26 +263,31 @@ static int call_mapper(char** argv, char* input_fname, char* cpp_fname, char* ou
 /*
  * get the result from net fs and do cleanup at the same time
  * get the output file from network and put it to the right place
- * and do the net fs cleanup works at the same time
+ * and register it so that the copy on the net fs is removed at exit
  */
 static int get_result_fs(char* cpp_fname, char* output_fname) 
 {
     int ret;
+    int ret_cleanup;
     char* out_fname = NULL;
     char* fsname = NULL;
     if ((out_fname = name_local_cpp_to_local_outfile(cpp_fname)) == NULL) {
         return EXIT_OUT_OF_MEMORY;
     }
-    if ((fsname = name_local_to_fs(out_fname)) == NULL) {
-        return EXIT_OUT_OF_MEMORY;
-    }
+    fsname = name_local_to_fs(out_fname);
     free(out_fname);
     out_fname = NULL;
+    if (fsname == NULL) {
+        return EXIT_OUT_OF_MEMORY;
+    }
+
     // get output file from net fs
     ret = get_file_fs(fsname, output_fname);
-    if (ret == 0) {
-        ret = add_cleanup_fs(fsname);
+    if (ret != 0) {
+        rs_log_error("get output file \"%s\" from net fs failed", output_fname);
     }
+    // remove it from the net fs at exit, whether or not getting it succeeded
+    ret_cleanup = add_cleanup_fs(fsname);
     free(fsname);
     fsname = NULL;
 
@@ -309,7 +304,7 @@ static int get_result_fs(char* cpp_fname, char* output_fname)
     ret = clean_up_outdir_fs(cpp_fname) || ret;
     */
 
-    return 0;
+    return ret ? ret : ret_cleanup;
 }
 /*
 int clean_up_outdir_fs(char* cpp_fname)
@@ -367,10 +362,10 @@ int clean_up_outdir_fs(char* cpp_fname)
 int compile_remote(char **argv,
                        char *input_fname,
                        char *cpp_fname,
-                       char **files, /* no use */
+                       char **UNUSED(files), /* no use */
                        char *output_fname,
-                       char *deps_fname, /* no use */
-                       char *server_stderr_fname, /* no use by now */
+                       char *UNUSED(deps_fname), /* no use */
+                       char *UNUSED(server_stderr_fname), /* no use by now */
                        pid_t cpp_pid,
                        int local_cpu_lock_fd,
                        struct hostdef *host,
@@ -394,6 +389,11 @@ int compile_remote(char **argv,
         ret = -1;
         goto out;
     }
+    /* cpp failed. Its diagnostics are already on the user's stderr and a
+     * local retry would only repeat them, so the job is not started and
+     * *status is reported as the result of this compilation. */
+    if (*status != 0)
+        goto out;
     note_info_time("finish put_cpp_config_fs");
     // call the mapper
     note_info_time("begin call_mapper");
