@@ -153,8 +153,8 @@ int main(int argc, char* argv[])
     }
     rs_trace("put output file to net fs: \"%s\"", out_fname);
     if (put_file_fs(out_fname, fs_out_fname) != 0) {
-        ret =  EXIT_GET_CPP_FS_FAILED;
-        rs_log_error("put output file to  net fs: \"%s\" failed", out_fname);
+        ret = EXIT_PUT_OUT_FS_FAILED;
+        rs_log_error("put output file to net fs: \"%s\" failed", out_fname);
         free(fs_out_fname);
         goto out;
     }

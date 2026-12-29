@@ -327,7 +327,11 @@ static int build_somewhere(char *argv[], int sg_level, int *status)
     mrcc_unlock(cpu_lock_fd);
     cpu_lock_fd = -1;
     */
-    ret = critique_status(*status, "compile", input_fname, host, 1);
+    /* *status is the status of the local cpp. When it is nonzero, cpp failed
+     * and compile_remote() stopped before starting the job; otherwise the
+     * whole compile succeeded. */
+    ret = critique_status(*status, *status ? "cpp" : "compile",
+                          input_fname, host, 1);
     if (ret == 0) {
         /* Try to copy the server-side errors on stderr.
          * If that fails, even though the compilation succeeded,
@@ -345,23 +349,9 @@ static int build_somewhere(char *argv[], int sg_level, int *status)
         /* SUCCESS! */
         goto clean_up;
     }
-    if (ret < 128) {
-        /* Remote compile just failed, e.g. with syntax error.
-           It may be that the remote compilation failed because
-           the file has an error, or because we did something
-           wrong (e.g. we did not send all the necessary files.)
-           Retry locally. If the local compilation also fails,
-           then we know it's the program that has the error,
-           and it doesn't really matter that we recompile, because
-           this is rare.
-           If the local compilation succeeds, then we know it's our
-           fault, and we should do something about it later.
-           (Currently, we send email to an appropriate email address).
-        */
-        rs_log_warning("remote compilation of '%s' failed, retrying locally",
-                     input_fname);
-        goto fallback;
-    }
+    /* cpp failed. Its diagnostics are already on stderr and a local retry
+     * would only repeat them, so the status is reported as it is. */
+    goto clean_up;
 
   fallback:
 

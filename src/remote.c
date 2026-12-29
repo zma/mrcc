@@ -40,26 +40,17 @@
 
 static int wait_for_cpp(pid_t cpp_pid,
                             int *status,
-                            const char *input_fname)
+                        const char *UNUSED(input_fname))
 {
-    int ret;
+    /* cpp did not run here: the input was already preprocessed. */
+    if (!cpp_pid)
+        return 0;
 
-    if (cpp_pid) {
-        // note_state(MRCC_PHASE_CPP, NULL, NULL);
-        /* Wait for cpp to finish (if not already done), check the
-         * result, then send the .i file */
-
-        if ((ret = collect_child("cpp", cpp_pid, status, timeout_null_fd)))
-            return ret;
-
-        /* Although cpp failed, there is no need to try running the command
-         * locally, because we'd presumably get the same result.  Therefore
-         * critique the command and log a message and return an indication
-         * that compilation is complete. */
-        if (critique_status(*status, "cpp", input_fname, hostdef_local, 0))
-            return 0;
-    }
-    return 0;
+    /* Wait for cpp to finish (if not already done) and record its status.
+     * If cpp failed there is no need to try running the command locally,
+     * because we'd presumably get the same result: the caller stops here and
+     * reports *status as the result of the compilation. */
+    return collect_child("cpp", cpp_pid, status, timeout_null_fd);
 }
 
 /*
@@ -223,10 +214,9 @@ out:
 }
 
 /*
- * call the mapper with a string argv
- * argv[0] is the cpp_fname
- * argv[1] ... is the running argv
- * source and object is replaced for the remote compilation
+ * call the mapper with a copy of the compiler command line, in which the
+ * input file is replaced by the preprocessed file and the output file by
+ * the mapper's output file
  * MapReduce will control the running of the job
  */
 static int call_mapper(char** argv, char* input_fname, char* cpp_fname, char* output_fname) 
@@ -399,6 +389,11 @@ int compile_remote(char **argv,
         ret = -1;
         goto out;
     }
+    /* cpp failed. Its diagnostics are already on the user's stderr and a
+     * local retry would only repeat them, so the job is not started and
+     * *status is reported as the result of this compilation. */
+    if (*status != 0)
+        goto out;
     note_info_time("finish put_cpp_config_fs");
     // call the mapper
     note_info_time("begin call_mapper");

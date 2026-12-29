@@ -380,21 +380,44 @@ int run_command(char **argv)
 /**
  * Analyze and report to the user on a command's exit code.
  *
- * @param command short human-readable description of the command (perhaps
- * argv[0])
+ * This is what turns the compiler's exit status into mrcc's own exit
+ * status, so that a build system driving mrcc can see failed compiles.
  *
- * @returns 0 if the command succeeded; 128+SIGNAL if it stopped on a
- * signal; otherwise the command's exit code.
+ * @param status raw wait(2) status of the child, as filled in by
+ * collect_child()
+ * @param command short human-readable description of the command
+ * ("compile", "cpp")
+ * @param input_fname the file that was being processed
+ * @param host where the command ran; NULL for localhost
+ * @param verbose if true, log a message also when the command succeeded
+ *
+ * @returns 0 if the command succeeded; EXIT_COMPILER_CRASHED if it was
+ * killed by a signal; otherwise the command's own exit code.
  **/
-int critique_status(int UNUSED(status),
-                        const char *UNUSED(command),
-                        const char *UNUSED(input_fname),
+int critique_status(int status,
+                        const char *command,
+                        const char *input_fname,
                         struct hostdef *UNUSED(host),
-                        int UNUSED(verbose))
+                        int verbose)
 {
-    // deleted
+    if (WIFSIGNALED(status)) {
+        /* Nothing else will have said why this failed. */
+        rs_log_error("%s %s terminated by signal %d",
+                     command, input_fname, WTERMSIG(status));
+        return EXIT_COMPILER_CRASHED;
+    } else if (WEXITSTATUS(status) != 0) {
+        /* The compiler has already printed its own diagnostics, so a
+         * plain syntax error needs no second message; only note it at
+         * trace level. */
+        if (verbose)
+            rs_log_info("%s %s failed with exit status %d",
+                        command, input_fname, WEXITSTATUS(status));
+        return WEXITSTATUS(status);
+    }
+
+    if (verbose)
+        rs_log_info("%s %s succeeded", command, input_fname);
     return 0;
-    
 }
 
 

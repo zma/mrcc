@@ -38,10 +38,13 @@ const char* mr_exec_cmd_streaming_jar = "/lhome/mr/hadoop-0.20.2/contrib/streami
 const char* mr_exec_cmd_mapper = "/usr/bin/mrcc-map";
 
 /*
- * argv[0] is the cpp_fname
- * argv[1] ... is the running argv
- * source and object is replaced for the remote compilation
- * MapReduce will control the running of the job
+ * argv is the compiler command line: argv[0] the compiler, then its options,
+ * with the output name already replaced by call_mapper(). It is handed to the
+ * mapper as
+ *
+ *     mrcc-map CPP_FILE OUTPUT_FILE COMPILER [COMPILER_OPTIONS]
+ *
+ * and MapReduce controls the running of the job.
  */
 int mr_exec(char** argv, char* cpp_fname, char* out_fname)
 {
@@ -50,7 +53,10 @@ int mr_exec(char** argv, char* cpp_fname, char* out_fname)
     char* fs_out_dir = NULL;
     char** mapper_argv = NULL;
     char* mapper_argv_str = NULL;
-    char* hadoop_argv[12];
+    /* hadoop jar <streaming jar> -mapper <cmd> -numReduceTasks 0
+     *   -input null -output <dir>
+     * is 11 words; the array must hold them plus the NULL terminator. */
+    char* hadoop_argv[16];
     int argc;
 
     if ((out_dir = name_local_cpp_to_local_outdir(cpp_fname)) == NULL) {
@@ -101,7 +107,10 @@ int mr_exec(char** argv, char* cpp_fname, char* out_fname)
     trace_argv("mr_exec", hadoop_argv);
 
     ret = run_command(hadoop_argv);
-    ret = add_cleanup_fs(fs_out_dir) || ret;
+    /* Keep hadoop's exit status if the job failed; only a clean run reports
+     * a failure to register the output directory for cleanup. */
+    if (ret == 0)
+        ret = add_cleanup_fs(fs_out_dir);
 
     free(mapper_argv_str);
     free(fs_out_dir);

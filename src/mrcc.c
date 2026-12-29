@@ -72,7 +72,9 @@ static void show_help(void)
 
 int main(int argc, char* argv[])
 {
-    int status, sg_level;
+    /* Start at 0 (success): with an already preprocessed input no cpp child
+     * runs and the status is never written. */
+    int status = 0, sg_level;
     char** compiler_args = NULL; /* dynamically allocated */
     const char* compiler_name;
   
